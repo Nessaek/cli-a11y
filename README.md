@@ -81,7 +81,11 @@ Every check reads from a fixed set of recorded runs. Nothing spawns the target o
 
 `go test ./...` pins every rule to two fixtures: `internal/fixture/bad`, which commits each fault deliberately, and `internal/fixture/good`, which is the same tool built the other way round. A rule has to fire on one and clear on the other. A rule that can't tell them apart is worse than no rule, because it spends the reader's attention on nothing.
 
-The suite also audits `cli-a11y` itself — its help, version, error handling and bare invocation — and fails if any of it comes back serious. That does not exercise the report it prints, which is held to the same rules by hand. CI runs the suite under the race detector on Linux and macOS, against Go 1.24 and the current release — both platforms, because a closed pty reads as EOF on one and EIO on the other. The report honours `NO_COLOR`, pairs every colour with a word, prints one line per probe rather than redrawing, and uses no faint text anywhere.
+The suite also audits `cli-a11y` itself — its help, version, error handling and bare invocation — and fails if any of it comes back serious. The report it prints is held to the rules separately: tests parse the real coloured output and assert that nothing is faint, that every colour comes as a foreground and background together and clears WCAG AA, and that colour only ever wraps a word which already says the same thing.
+
+That last rule is why the severity labels are badges rather than coloured text. A foreground colour alone is at the mercy of the terminal's background — ANSI yellow reads at 15:1 on a dark terminal and 1.1:1 on a light one — so the report set its own background too, fixing the pair and the contrast whatever theme the reader has. Writing that test immediately caught a second fault: line wrapping measured bytes rather than columns, counting escape sequences toward the width, so turning colour on silently changed the layout.
+
+CI runs the suite under the race detector on Linux and macOS, against Go 1.24 and the current release — both platforms, because a closed pty reads as EOF on one and EIO on the other.
 
 Pointing it at real tools is how the rules actually get fixed, and it is worth doing before trusting any number it produces. `git` scores 85: it ignores the terminal width, overflows at 40 columns, and its top-level help lists flags only inside the usage synopsis with no navigable options section. `gcloud` scores 90, the remaining findings being a spinner, narrow-terminal overflow and a pager.
 

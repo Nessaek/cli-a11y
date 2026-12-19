@@ -5,8 +5,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/Nessaek/cli-a11y/internal/ansi"
 )
 
 // End-to-end tests of the binary itself: exit codes, JSON, and whether the tool
@@ -136,5 +139,61 @@ func TestToolPassesItsOwnAudit(t *testing.T) {
 	out, _, code := run(t, "--no-color", "--fail-on", "serious", "--timeout", "4s", "--", bin)
 	if code != 0 {
 		t.Errorf("cli-a11y failed its own checks (exit %d):\n%s", code, out)
+	}
+}
+
+// The report is held to the rule it enforces on everyone else.
+//
+// A foreground colour on its own is at the mercy of the terminal's background,
+// and this report used to set several: ANSI yellow reads at 15:1 on a dark
+// terminal and 1.1:1 on a light one. So every colour it emits must now come as
+// a foreground and background together, which fixes the contrast whatever theme
+// the reader has, and every such pair must clear WCAG AA.
+func TestReportObeysItsOwnContrastRule(t *testing.T) {
+	out, _, _ := run(t, "--color", "--timeout", "2s", "--", badBin)
+
+	styled := 0
+	for _, r := range ansi.Parse(out).Runs {
+		if strings.TrimSpace(r.Text) == "" {
+			continue
+		}
+		where := strconv.Quote(ansi.Strip(r.Text))
+
+		if r.Style.Dim {
+			t.Errorf("faint text at %s: the report flags this as a fault in others", where)
+		}
+		switch {
+		case r.Style.FG != nil && r.Style.BG == nil:
+			t.Errorf("foreground with no background at %s (%s): unreadable on a terminal themed the other way",
+				where, ansi.Describe(*r.Style.FG))
+		case r.Style.BG != nil && r.Style.FG == nil:
+			t.Errorf("background with no foreground at %s: the text colour is whatever the theme supplies", where)
+		case r.Style.FG != nil && r.Style.BG != nil:
+			styled++
+			if got := ansi.Contrast(*r.Style.FG, *r.Style.BG); got < 4.5 {
+				t.Errorf("%s is %.2f:1 (%s on %s), below WCAG AA",
+					where, got, ansi.Describe(*r.Style.FG), ansi.Describe(*r.Style.BG))
+			}
+		}
+	}
+
+	if styled == 0 {
+		t.Fatal("no colour pairs found; --color did not take effect, so this proved nothing")
+	}
+}
+
+// Colour is only ever an accent: every coloured run must be a word that already
+// says what the colour says, so stripping it loses nothing.
+func TestColourOnlyEverWrapsAStatusWord(t *testing.T) {
+	out, _, _ := run(t, "--color", "--timeout", "2s", "--", badBin)
+	allowed := map[string]bool{"CRITICAL": true, "SERIOUS": true, "MODERATE": true, "MINOR": true}
+
+	for _, r := range ansi.Parse(out).Runs {
+		if r.Style.BG == nil || strings.TrimSpace(r.Text) == "" {
+			continue
+		}
+		if word := strings.TrimSpace(r.Text); !allowed[word] {
+			t.Errorf("colour carries meaning at %q, which is not a status word", word)
+		}
 	}
 }

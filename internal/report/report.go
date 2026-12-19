@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/Nessaek/cli-a11y/internal/ansi"
 	"github.com/Nessaek/cli-a11y/internal/check"
 	"github.com/Nessaek/cli-a11y/internal/probe"
 )
@@ -108,23 +109,39 @@ func ShouldFail(fs []check.Finding, level check.Severity) bool {
 	return false
 }
 
+// The badge palette. A foreground alone is at the mercy of the terminal's
+// background: ANSI yellow is 15:1 on a dark terminal and 1.1:1 on a light one,
+// so a report that merely coloured its labels was unreadable for half its
+// readers. Setting a foreground and a background together fixes the pair, and
+// with it the contrast, whatever theme the reader has. Both pairs below clear
+// WCAG AA by a wide margin, and the word inside each badge carries the meaning
+// on its own.
+const (
+	fgBlack  = "30"
+	fgWhite  = "97"
+	bgRed    = "41" // white on red, 5.8:1
+	bgYellow = "43" // black on yellow, 12.3:1
+)
+
 type styler struct{ on bool }
 
-func (s styler) wrap(code string, v string) string {
+func (s styler) bold(v string) string {
 	if !s.on {
 		return v
 	}
-	return "\x1b[" + code + "m" + v + "\x1b[0m"
+	return "\x1b[1m" + v + "\x1b[0m"
 }
 
-func (s styler) bold(v string) string  { return s.wrap("1", v) }
-func (s styler) red(v string) string   { return s.wrap("91", v) }
-func (s styler) amber(v string) string { return s.wrap("93", v) }
-func (s styler) green(v string) string { return s.wrap("92", v) }
-func (s styler) cyan(v string) string  { return s.wrap("96", v) }
+func (s styler) badge(fg, bg, v string) string {
+	if !s.on {
+		return v
+	}
+	return "\x1b[" + fg + ";" + bg + "m" + v + "\x1b[0m"
+}
 
-// Deliberately no dim helper. Faint text is one of the things this tool reports
-// as a fault; it has no business using it.
+// Deliberately no dim helper, and no bare foreground colour. Faint text and
+// theme-dependent colour are both things this tool reports as faults; it has no
+// business using either.
 
 func colourEnabled(o Options) bool {
 	if o.Colour != nil {
@@ -137,16 +154,23 @@ func colourEnabled(o Options) bool {
 	return err == nil && fi.Mode()&os.ModeCharDevice != 0
 }
 
+// visibleWidth is the number of columns a string occupies. Escape sequences
+// occupy none, so measuring raw bytes wraps a styled line early — which made
+// the report's own layout change depending on whether colour was switched on.
+func visibleWidth(s string) int {
+	return len([]rune(ansi.Strip(s)))
+}
+
 func wrapText(text string, width int, indent string) []string {
 	var out []string
 	for _, para := range strings.Split(text, "\n") {
 		line := indent
 		for _, word := range strings.Fields(para) {
 			switch {
-			case len(line) > len(indent) && len(line)+1+len(word) > width:
+			case visibleWidth(line) > len(indent) && visibleWidth(line)+1+visibleWidth(word) > width:
 				out = append(out, line)
 				line = indent + word
-			case len(line) > len(indent):
+			case visibleWidth(line) > len(indent):
 				line += " " + word
 			default:
 				line = indent + word
@@ -168,11 +192,16 @@ func Render(r Result, o Options) string {
 
 	counts := Summarise(r.Findings)
 	total := Score(r.Findings)
+	// The badge is padded on the outside, so the severity column lines up
+	// without a ragged block of background colour trailing each word.
+	label := func(word, fg, bg string) string {
+		return c.badge(fg, bg, word) + strings.Repeat(" ", max(0, 8-len(word)))
+	}
 	labels := map[check.Severity]string{
-		check.Critical: c.red("CRITICAL"),
-		check.Serious:  c.red("SERIOUS "),
-		check.Moderate: c.amber("MODERATE"),
-		check.Minor:    c.amber("MINOR   "),
+		check.Critical: label("CRITICAL", fgWhite, bgRed),
+		check.Serious:  label("SERIOUS", fgWhite, bgRed),
+		check.Moderate: label("MODERATE", fgBlack, bgYellow),
+		check.Minor:    label("MINOR", fgBlack, bgYellow),
 	}
 
 	var b strings.Builder
@@ -242,7 +271,7 @@ func Render(r Result, o Options) string {
 					lines(wrapText("· "+e, width, "          "))
 				}
 				if f.Remedy != "" {
-					lines(wrapText(c.cyan("Fix:")+" "+f.Remedy, width, "          "))
+					lines(wrapText(c.bold("Fix:")+" "+f.Remedy, width, "          "))
 				}
 				continue
 			}
@@ -253,7 +282,7 @@ func Render(r Result, o Options) string {
 				separated = true
 			}
 			if f.Passed() {
-				line(c.green("PASS") + "      " + f.Title)
+				line(c.bold("PASS") + "      " + f.Title)
 				continue
 			}
 			wrapped := wrapText(f.Title+" — "+f.Detail, width-10, "")
