@@ -1,8 +1,12 @@
 name: test
 
+# Tag pushes are left to the release workflow, which calls this one as a gate.
+# Without the branch filter a tag push would run the whole matrix twice.
 on:
   push:
+    branches: ['**']
   pull_request:
+  workflow_call:
 
 jobs:
   test:

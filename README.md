@@ -26,6 +26,9 @@ Go 1.24+. One dependency, [`creack/pty`](https://github.com/creack/pty).
 go install github.com/Nessaek/cli-a11y/cmd/cli-a11y@latest
 ```
 
+Or take a binary for macOS or Linux, Intel or ARM, from the
+[latest release](https://github.com/Nessaek/cli-a11y/releases/latest).
+
 Or from a checkout:
 
 ```bash
@@ -118,3 +121,35 @@ One finding clears: `V-GLYPHS`, as 679 box-drawing characters become zero, and t
 **No pty means a shallow audit.** Where a pty cannot be allocated, terminal probes are reported as not-checked rather than passed.
 
 The largest real gap is that a clean report is not a claim of accessibility. Everything here is mechanically checkable, and mechanically checkable faults are a minority of the ones that matter. It finds the floor, not the ceiling.
+
+## Releasing
+
+Tagging is the whole process. `.github/workflows/release.yml` runs the full
+test matrix, cross-compiles for macOS and Linux on both architectures, checks
+the binary reports the tag it was built from, and publishes the release with
+checksums.
+
+Write the notes first — the workflow refuses to release a version that
+`CHANGELOG.md` says nothing about, because a release page nobody wrote is worse
+than none. Rename `## Unreleased` to the version and date, then:
+
+```bash
+git tag -a v1.2.3 -m v1.2.3 && git push origin v1.2.3
+```
+
+A tag with a hyphen (`v1.2.3-rc1`) is published as a pre-release and does not
+become `@latest`.
+
+To see what a release would look like without making one, run the workflow by
+hand from the Actions tab: it builds everything and prints the notes to the job
+summary, but publishes nothing.
+
+```bash
+gh workflow run release.yml -f version=v1.2.3
+```
+
+Preview just the notes locally:
+
+```bash
+scripts/release-notes.sh v1.2.3
+```
