@@ -99,6 +99,8 @@ const (
 	Vision  = "vision"
 	Motor   = "motor"
 	Clarity = "clarity"
+	// Dialogue rules only run when a script was supplied.
+	Dialogue = "dialogue"
 )
 
 // Finding is one rule's verdict.
@@ -154,6 +156,7 @@ func All(s *probe.Set) []Finding {
 	out = append(out, visionChecks(s)...)
 	out = append(out, motorChecks(s)...)
 	out = append(out, clarityChecks(s)...)
+	out = append(out, dialogueChecks(s)...)
 	return out
 }
 

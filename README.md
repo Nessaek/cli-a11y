@@ -60,6 +60,56 @@ Useful flags:
 
 Exit codes: `0` clean at your threshold, `1` findings, `2` couldn't run the target.
 
+## Auditing an interactive flow
+
+Everything above watches a program run. A wizard, a confirmation or any other
+prompt has faults that only exist between a question and its answer, and
+reaching those means answering it. Give the tool a script and it holds the
+conversation:
+
+```
+# init.txt
+expect Project name
+send   demo
+expect Use TypeScript?
+key    Down
+key    Enter
+expect Create it?
+send   yes
+```
+
+```bash
+cli-a11y --script init.txt -- ./my-tool init
+```
+
+A worked example that runs against a real CLI is in
+[examples/npm-init.script](examples/npm-init.script).
+
+`expect` waits for text to appear, `send` types a line, `type` types without
+Return, and `key` presses one of enter, tab, space, up, down, left, right,
+escape, backspace, home, end, ctrl-c or ctrl-d. Matching is on what a reader
+would see — escapes stripped, overwrites applied — and ignores case, so a
+redrawing prompt still matches. Comments start with `#`.
+
+Nothing is ever typed into a program without a script. The alternative, reading
+the prompt and guessing an answer, means a wrong guess typed into something that
+is running for real.
+
+Scripts hold keystrokes, not credentials. A prompt that asks for a password,
+passphrase, token or key is recognised from its own wording and exempted from
+the rule about showing what was typed, so there is no reason to put a real
+secret in one of these files.
+
+The script runs on a normal terminal, with `NO_COLOR`, with `TERM=dumb` and at
+40 columns, which is how a flow that only works on a capable terminal gets
+caught.
+
+If an `expect` never matches, the dialogue stops there and nothing further is
+typed. That is reported, but it is **not** scored against the target: from
+outside, a prompt that never came and a prompt worded differently look
+identical, and guessing which would mean blaming a program for the script's
+mistake.
+
 ## How it works
 
 Every check reads from a fixed set of recorded runs. Nothing spawns the target on its own, so the rule set can grow without the audit getting slower.
@@ -79,6 +129,8 @@ Every check reads from a fixed set of recorded runs. Nothing spawns the target o
 **Interaction and input.** Prompting with no documented way to answer up front. Prompting even when stdin is not a terminal, which nothing can drive. Arrow-key menus, which a screen reader cannot follow because nothing is announced when the highlight moves. Prompts on a countdown. No machine-readable output mode — scripting is how many disabled users avoid a difficult interface altogether.
 
 **Comprehension.** Help that doesn't exist, goes to stderr, or exits non-zero. Bad input that exits 0. Errors on the wrong stream, or that neither name the input they rejected nor say where to look next. Help with no usage line, no options section, no examples. Long lines and long sentences.
+
+**Interactive dialogue**, only with `--script`. Typed answers that never appear on screen, at a prompt that isn't asking for a secret. A prompt repainted on every keystroke, which a screen reader reads again each time. A cursor hidden while input is wanted, leaving nothing marking where typing goes. Prompts that don't say what Return alone will do. A multi-step flow that never says which step you are on. A dialogue that works on a capable terminal and breaks on a plain one.
 
 ## Does it actually work
 
@@ -113,6 +165,8 @@ One finding clears: `V-GLYPHS`, as 679 box-drawing characters become zero, and t
 **Contrast is an estimate.** Terminals re-theme the ANSI palette freely, and the real background is unknowable, so contrast is computed against a typical dark and a typical light terminal. A colour that fails both is unarguable; one that fails a single background is a statement about a theme assumption, which is why it scores lower.
 
 **Colour-only and prompt detection are heuristics.** A coloured run counts as self-labelling if it looks like a status token — `[ok]`, `DOWN`, a cross — and as colour-only if it looks like a value. Hostnames and status words don't always sort themselves cleanly.
+
+**A dialogue is only as good as its script.** The tool answers the questions the script names and no others, so a branch it never reaches is a branch it never grades, and a prompt worded differently from the script stops the dialogue rather than failing it. The script also fixes one path through the flow: whatever a wrong answer or a validation error does is outside what gets measured.
 
 **The comprehension checks are proxies.** Sentence length and the presence of an `Options:` heading are not comprehension, and a tool can score well on all of them while still being baffling.
 

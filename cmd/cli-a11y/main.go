@@ -14,6 +14,7 @@ import (
 	"github.com/Nessaek/cli-a11y/internal/check"
 	"github.com/Nessaek/cli-a11y/internal/probe"
 	"github.com/Nessaek/cli-a11y/internal/report"
+	"github.com/Nessaek/cli-a11y/internal/script"
 )
 
 // Version is the tool's own version. Release builds can set it with
@@ -42,6 +43,10 @@ Options:
   --cmd "<args>"        An extra invocation to exercise, on top of --help and
                         --version. Repeatable. Use it to reach the real work:
                         progress bars and prompts rarely appear in help text.
+  --script <file>       Drive an interactive dialogue from a script, and grade
+                        the exchange. Lines are "expect <text>", "send <text>",
+                        "type <text>" and "key <name>". Nothing is typed into
+                        the target without one.
   --fail-on <level>     Exit non-zero at this severity or worse.
                         critical | serious | moderate | minor | none
                         (default: serious)
@@ -59,6 +64,7 @@ Examples:
   $ cli-a11y -- git status
   $ cli-a11y --cmd "install --dry-run" --fail-on moderate -- npm
   $ cli-a11y --json -- ./my-tool > report.json
+  $ cli-a11y --script init.txt -- ./my-tool init
 
 Exit codes:
   0  nothing at or above the --fail-on severity
@@ -76,6 +82,8 @@ type options struct {
 	helpFlag    string
 	versionFlag string
 	colour      *bool
+	script      []script.Step
+	scriptPath  string
 }
 
 func die(format string, args ...any) {
@@ -132,6 +140,18 @@ func parseArgs(argv []string) (options, []string) {
 		case "--color":
 			yes := true
 			o.colour = &yes
+		case "--script":
+			path := need(&i, "--script")
+			src, err := os.ReadFile(path)
+			if err != nil {
+				die("reading %s: %v", path, err)
+			}
+			steps, err := script.Parse(string(src))
+			if err != nil {
+				die("%s: %v", path, err)
+			}
+			o.script = steps
+			o.scriptPath = path
 		case "--cmd":
 			raw := need(&i, "--cmd")
 			o.extra = append(o.extra, probe.Extra{Label: raw, Args: strings.Fields(raw)})
@@ -193,6 +213,7 @@ func main() {
 		HelpFlag:    o.helpFlag,
 		VersionFlag: o.versionFlag,
 		Extra:       o.extra,
+		Script:      o.script,
 		OnProgress: func(id string, done, total int) {
 			// One line per probe, never redrawn in place: this tool does not
 			// get to fail its own animation check.

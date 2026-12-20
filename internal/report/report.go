@@ -22,6 +22,7 @@ var dimensions = []struct{ key, title string }{
 	{check.Vision, "Vision and screen readers"},
 	{check.Motor, "Interaction and input"},
 	{check.Clarity, "Comprehension"},
+	{check.Dialogue, "Interactive dialogue"},
 }
 
 var severityOrder = []check.Severity{check.Critical, check.Serious, check.Moderate, check.Minor}
@@ -235,14 +236,27 @@ func Render(r Result, o Options) string {
 		if len(group) == 0 {
 			continue
 		}
-		failed := 0
+		failed, judged := 0, 0
 		for _, f := range group {
 			if f.Failed() {
 				failed++
 			}
+			if f.Failed() || f.Passed() {
+				judged++
+			}
 		}
 		line("")
-		line(c.bold(d.title) + fmt.Sprintf("  —  %d of %d checks failed, score %d/100", failed, len(group), Score(group)))
+		// A score of 100 against nothing judged would be the same lie as a
+		// pass for a probe that never ran.
+		switch {
+		case judged == 0:
+			line(c.bold(d.title) + fmt.Sprintf("  —  not checked (%d rules, none could be judged)", len(group)))
+		case judged < len(group):
+			line(c.bold(d.title) + fmt.Sprintf("  —  %d of %d checks failed, %d not checked, score %d/100",
+				failed, judged, len(group)-judged, Score(group)))
+		default:
+			line(c.bold(d.title) + fmt.Sprintf("  —  %d of %d checks failed, score %d/100", failed, len(group), Score(group)))
+		}
 		line(strings.Repeat("-", min(width, 72)))
 
 		var ordered []check.Finding
@@ -321,7 +335,24 @@ func JSON(r Result) (string, error) {
 				}
 			}
 		}
-		dims[d.key] = map[string]int{"score": Score(group), "checks": len(group), "failed": failed}
+		// A dimension nothing ran in is left out rather than reported as a
+		// perfect score against no checks.
+		if len(group) == 0 {
+			continue
+		}
+		judged := 0
+		for _, f := range group {
+			if f.Failed() || f.Passed() {
+				judged++
+			}
+		}
+		dim := map[string]int{"checks": len(group), "failed": failed,
+			"judged": judged, "skipped": len(group) - judged}
+		// Only scored where something was actually judged.
+		if judged > 0 {
+			dim["score"] = Score(group)
+		}
+		dims[d.key] = dim
 	}
 	out := jsonReport{
 		Target:     map[string]any{"cmd": r.Target.Cmd, "args": r.Target.Args},

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Nessaek/cli-a11y/internal/run"
+	"github.com/Nessaek/cli-a11y/internal/script"
 )
 
 const (
@@ -38,8 +39,11 @@ type Meta struct {
 	BadFlag, HelpFlag, VersionFlag string
 	NarrowCols, WideCols           int
 	Families                       []Family
-	ProbeCount                     int
-	Duration                       time.Duration
+	// Dialogue lists the scripted probe IDs, empty when no script was given.
+	Dialogue   []string
+	ScriptSize int
+	ProbeCount int
+	Duration   time.Duration
 }
 
 // Set is every recorded run, plus how they were taken.
@@ -70,7 +74,10 @@ type Options struct {
 	HelpFlag    string
 	VersionFlag string
 	Extra       []Extra
-	OnProgress  func(id string, done, total int)
+	// Script, when set, drives an interactive dialogue as an extra set of
+	// probes. Nothing is typed into the target without one.
+	Script     []script.Step
+	OnProgress func(id string, done, total int)
 }
 
 type plan struct {
@@ -147,6 +154,33 @@ func Collect(t Target, o Options) *Set {
 		family(fmt.Sprintf("extra%d", i), with(e.Args...), common, false)
 	}
 
+	// The dialogue, if there is one. These are kept out of the families
+	// because they have no piped or wide counterpart to be compared against:
+	// typing into a pipe is not a conversation, and a dialogue says the same
+	// thing at 80 columns as at 100.
+	//
+	// The leash is short. When a script runs out, a program that wants more
+	// input sits there wanting it, and that wait is recorded rather than
+	// waited through.
+	var dialogue []string
+	if len(o.Script) > 0 {
+		dialogueTimeout := min(o.Timeout, 15*time.Second)
+		addScript := func(suffix string, mod func(*run.Options)) {
+			id := "dialogue" + suffix
+			opts := run.Options{
+				TTY: true, Cols: 80, Timeout: dialogueTimeout, Dir: o.Dir,
+				Stdin: run.StdinScript, Script: o.Script,
+			}
+			mod(&opts)
+			plans = append(plans, plan{id, with(), opts})
+			dialogue = append(dialogue, id)
+		}
+		addScript("", func(*run.Options) {})
+		addScript("NoColor", func(o *run.Options) { o.Env = map[string]string{"NO_COLOR": "1"} })
+		addScript("Dumb", func(o *run.Options) { o.Env = map[string]string{"TERM": "dumb"} })
+		addScript("Narrow", func(o *run.Options) { o.Cols = NarrowCols })
+	}
+
 	// Single runs: nothing to compare them against.
 	plans = append(plans,
 		plan{"version", with(o.VersionFlag), run.Options{TTY: true, Timeout: o.Timeout, Dir: o.Dir}},
@@ -169,6 +203,8 @@ func Collect(t Target, o Options) *Set {
 		NarrowCols:  NarrowCols,
 		WideCols:    WideCols,
 		Families:    families,
+		Dialogue:    dialogue,
+		ScriptSize:  len(o.Script),
 		ProbeCount:  len(plans),
 		Duration:    time.Since(started),
 	}

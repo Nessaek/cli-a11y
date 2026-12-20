@@ -23,7 +23,7 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
-	for _, name := range []string{"bad", "good"} {
+	for _, name := range []string{"bad", "good", "badwizard", "goodwizard"} {
 		bin := filepath.Join(dir, name)
 		cmd := exec.Command("go", "build", "-o", bin, "github.com/Nessaek/cli-a11y/internal/fixture/"+name)
 		if out, err := cmd.CombinedOutput(); err != nil {

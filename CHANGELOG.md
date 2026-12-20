@@ -10,7 +10,28 @@ Add to `Unreleased` as you go, then rename that heading when you tag.
 
 ## Unreleased
 
-Nothing yet.
+**It can audit an interactive flow now.** Everything before this watched a
+program run; with `--script` the tool holds the conversation — waiting for each
+prompt and typing the answer the script gives — and grades the exchange itself.
+Seven new rules cover what only exists between a question and its answer: typed
+answers that never appear on screen, a prompt repainted on every keystroke, a
+cursor hidden while input is wanted, prompts that don't say what Return will do,
+a multi-step flow with no sense of progress, and a dialogue that works on a
+capable terminal but breaks on a plain one.
+
+Nothing is typed into a program without a script. Inferring an answer from the
+prompt would mean a wrong guess typed into something running for real, and a
+script is also the only way to tell what was measured afterwards.
+
+An `expect` that never matches stops the dialogue and is reported, but is not
+scored against the target: a prompt that never came and a prompt worded
+differently are the same observation from outside, and the script is the likelier
+culprit.
+
+**A dimension where nothing could be judged no longer reports a score.** It said
+"0 of 6 checks failed, score 100/100" when all six were not-checked — the same
+claim as a pass for a probe that never ran. It now says so plainly, and the JSON
+omits `score` and carries `judged` and `skipped` instead.
 
 ## v0.2.0 — 2026-12-20
 
