@@ -107,20 +107,18 @@ pager. Overflow at 40 columns, or terminal width ignored entirely.
 
 **Interaction and input.** Prompting with no documented way to answer up front.
 Prompting when stdin is not a terminal. Arrow-key menus, which announce nothing
-as the highlight moves. Prompts on a countdown. No machine-readable output
-mode.
+as the highlight moves. Prompts on a countdown.
 
 **Comprehension.** Help that is missing, goes to stderr, or exits non-zero. Bad
 input that exits 0. Errors on the wrong stream, or naming neither the input
-they rejected nor where to look next. No usage line, options section or
-examples. Long lines and long sentences.
+they rejected nor where to look next. Help with no usage line or options
+section.
 
 **Interactive dialogue**, with `--script` only. Typed answers that never appear
 on screen at a prompt not asking for a secret. A prompt repainted on every
 keystroke, which a screen reader reads again each time. A cursor hidden while
-input is wanted. Prompts that don't say what Return alone does. A multi-step
-flow that never says which step you are on. A dialogue that works on a capable
-terminal and breaks on a plain one.
+input is wanted. Prompts that don't say what Return alone does. A dialogue that
+works on a capable terminal and breaks on a plain one.
 
 ## Prior art
 
@@ -148,8 +146,8 @@ the floor.
   don't always sort cleanly.
 - A script covers one path. Branches it never reaches are never graded, and
   what a wrong answer or a validation error does is outside what is measured.
-- Comprehension checks are proxies. Sentence length and an `Options:` heading
-  are not comprehension.
+- Comprehension checks are proxies. An `Options:` heading is not
+  comprehension.
 - Not a VT emulator. Cursor addressing, scroll regions and soft wrapping are
   counted rather than simulated, so a full-screen TUI is measured poorly.
 - Without a pty, terminal probes report as not-checked rather than passed.

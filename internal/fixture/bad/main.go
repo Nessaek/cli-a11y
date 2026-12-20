@@ -16,7 +16,7 @@ func green(s string) string { return "\x1b[32m" + s + "\x1b[0m" }
 func faint(s string) string { return "\x1b[2m" + s + "\x1b[0m" }
 
 func help() {
-	// Wrong stream, wrong exit code, no usage line, no examples, hard-coded width.
+	// Wrong stream, wrong exit code, no usage line, hard-coded width.
 	bar := strings.Repeat("─", 96)
 	lines := []string{
 		faint("deploytool — the deployment tool"),
@@ -73,7 +73,8 @@ func main() {
 	}
 	for _, a := range args {
 		if a == "--version" {
-			os.Exit(0) // prints nothing
+			fmt.Println("deploytool 1.0.0")
+			os.Exit(0)
 		}
 	}
 	if len(args) > 0 && strings.HasPrefix(args[0], "-") {

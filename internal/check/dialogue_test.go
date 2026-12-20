@@ -47,13 +47,13 @@ func auditDialogue(t *testing.T, fixture, src string) map[string]Finding {
 }
 
 var mustFailOnBadWizard = []string{
-	"D-ECHO", "D-KEYSTROKE-REDRAW", "D-CURSOR", "D-DEFAULT", "D-STEP",
+	"D-ECHO", "D-KEYSTROKE-REDRAW", "D-CURSOR", "D-DEFAULT",
 	"D-DIALOGUE-DUMB",
 }
 
 var mustPassOnGoodWizard = []string{
 	"D-SCRIPT-COMPLETED", "D-ECHO", "D-KEYSTROKE-REDRAW", "D-CURSOR",
-	"D-DEFAULT", "D-STEP", "D-DIALOGUE-DUMB",
+	"D-DEFAULT", "D-DIALOGUE-DUMB",
 }
 
 func TestDialogueRulesFailOnTheBadWizard(t *testing.T) {

@@ -21,22 +21,17 @@ func clarityChecks(s *probe.Set) []Finding {
 	out = append(out, checkHelpExists(s))
 	out = append(out, checkHelpExit(s)...)
 	out = append(out, checkHelpStream(s)...)
-	out = append(out, checkVersion(s)...)
 	out = append(out, checkErrorExit(s)...)
 	out = append(out, checkErrorStream(s)...)
 	out = append(out, checkErrorActionable(s)...)
 	out = append(out, checkHelpStructure(s)...)
-	out = append(out, checkReadability(s)...)
 	return out
 }
 
 var (
-	usageRe     = regexp.MustCompile(`(?im)^\s*(usage|synopsis)\b`)
-	optionsRe   = regexp.MustCompile(`(?im)^\s*(options|flags|arguments|commands|subcommands)\b`)
-	dashLineRe  = regexp.MustCompile(`(?im)^\s*-{1,2}[a-z]`)
-	examplesRe  = regexp.MustCompile(`(?im)^\s*(examples?)\b`)
-	exampleCmd  = regexp.MustCompile(`(?m)^\s{2,}\$\s+\S`)
-	versionLike = regexp.MustCompile(`(?i)\d+\.\d+|version`)
+	usageRe    = regexp.MustCompile(`(?im)^\s*(usage|synopsis)\b`)
+	optionsRe  = regexp.MustCompile(`(?im)^\s*(options|flags|arguments|commands|subcommands)\b`)
+	dashLineRe = regexp.MustCompile(`(?im)^\s*-{1,2}[a-z]`)
 	// "Where to look next" takes many shapes: --help, a usage line, a spelling
 	// suggestion, a documentation URL, or simply naming a help command. Matching
 	// only the first few spellings punishes tools that do the right thing in
@@ -119,26 +114,6 @@ func checkHelpStream(s *probe.Set) []Finding {
 			"Requested help goes to stdout. Only help printed in response to a usage error belongs on stderr.")}
 	}
 	return nil
-}
-
-func checkVersion(s *probe.Set) []Finding {
-	p := s.Get("version")
-	if !p.OK() {
-		return nil
-	}
-	text := strings.TrimSpace(visibleText(p.Raw))
-	if p.Code == 0 && versionLike.MatchString(text) && len(text) < 400 {
-		return []Finding{pass("C-VERSION", Clarity, "Reports its version", excerpt(text, 60))}
-	}
-	ev := []string{fmt.Sprintf("exit code %d", p.Code)}
-	if text == "" {
-		ev = append(ev, "no output")
-	} else {
-		ev = append(ev, "output: "+excerpt(text, 72))
-	}
-	return []Finding{fail("C-VERSION", Clarity, s.Meta.VersionFlag+" does not report a version", Minor,
-		"No recognisable version string. Someone who needs help — from a colleague, a forum, or a support desk they can reach — has to start by working out which version they have.",
-		ev, "Print the version and exit 0.")}
 }
 
 func checkErrorExit(s *probe.Set) []Finding {
@@ -230,8 +205,6 @@ func checkHelpStructure(s *probe.Set) []Finding {
 	}
 	hasUsage := usageRe.MatchString(help)
 	hasOptions := optionsRe.MatchString(help) || dashLineRe.MatchString(help)
-	hasExample := examplesRe.MatchString(help) || exampleCmd.MatchString(help)
-
 	var out []Finding
 	var missing []string
 	if !hasUsage {
@@ -249,68 +222,5 @@ func checkHelpStructure(s *probe.Set) []Finding {
 			"Usage line and options section both present."))
 	}
 
-	if hasExample {
-		out = append(out, pass("C-HELP-EXAMPLES", Clarity, "Help includes examples",
-			"At least one worked invocation is shown."))
-	} else {
-		out = append(out, fail("C-HELP-EXAMPLES", Clarity, "Help includes no examples", Minor,
-			"No example invocation. An example is a template to copy; assembling one from a list of options is a working-memory task the rest of the help does not require.",
-			nil, "Show two or three complete commands covering the common cases."))
-	}
 	return out
-}
-
-var sentenceSplit = regexp.MustCompile(`[.!?](?:\s|$)`)
-
-func checkReadability(s *probe.Set) []Finding {
-	help := helpText(s)
-	if help == "" {
-		return nil
-	}
-	lines := strings.Split(help, "\n")
-	var long []string
-	for _, l := range lines {
-		if len(strings.TrimSpace(l)) > 100 {
-			long = append(long, l)
-		}
-	}
-	words := strings.Fields(help)
-	var sentences []string
-	for _, sent := range sentenceSplit.Split(help, -1) {
-		if len(strings.Fields(sent)) > 3 {
-			sentences = append(sentences, sent)
-		}
-	}
-	avg := 0.0
-	if len(sentences) > 0 {
-		total := 0
-		for _, sent := range sentences {
-			total += len(strings.Fields(sent))
-		}
-		avg = float64(total) / float64(len(sentences))
-	}
-
-	var problems []string
-	if len(long) > 3 {
-		problems = append(problems, fmt.Sprintf("%d lines run past 100 characters", len(long)))
-	}
-	if avg > 25 {
-		problems = append(problems, fmt.Sprintf("sentences average %.0f words", avg))
-	}
-	if len(lines) > 250 {
-		problems = append(problems, fmt.Sprintf("%d lines of help arrive in one block", len(lines)))
-	}
-
-	if len(problems) == 0 {
-		return []Finding{pass("C-READABILITY", Clarity, "Help is readable",
-			fmt.Sprintf("%d lines, %d words, sentences averaging %.0f words.", len(lines), len(words), avg))}
-	}
-	var ev []string
-	for _, l := range long {
-		ev = append(ev, fmt.Sprintf("%d chars: %s", len(strings.TrimSpace(l)), excerpt(l, 60)))
-	}
-	return []Finding{fail("C-READABILITY", Clarity, "Help is hard to read", Minor,
-		fmt.Sprintf("%s. Long lines and long sentences cost the most for readers with dyslexia or a cognitive disability, and for anyone hearing the text rather than scanning it.", strings.Join(problems, "; ")),
-		trim(ev, 3),
-		"Wrap to the terminal width, keep sentences short, and split a long help into subcommand help pages.")}
 }

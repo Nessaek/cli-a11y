@@ -23,7 +23,6 @@ func motorChecks(s *probe.Set) []Finding {
 		checkBatchFlags(s),
 		checkArrowMenus(s),
 		checkTimedPrompts(s),
-		checkMachineOutput(s),
 	}
 }
 
@@ -42,11 +41,6 @@ var batchFlags = []string{
 	"-y,", "-y ", "--confirm=", "--accept",
 	// gcloud, apt and others spell "answer nothing and carry on" as --quiet.
 	"--quiet", "-q,",
-}
-
-var machineFlags = []string{
-	"--json", "--format", "--porcelain", "--output", "--quiet",
-	"--silent", "-o,", "--plain", "--no-color", "--machine",
 }
 
 type promptSignal struct {
@@ -215,19 +209,4 @@ func checkTimedPrompts(s *probe.Set) Finding {
 		"Something proceeds or cancels on a timer. A screen reader may not have finished reading the question by then, and switch or voice input can take far longer than the allowance. WCAG treats an unextendable time limit as a failure for exactly this reason.",
 		trim(hits, 4),
 		"Wait indefinitely when stdin is a terminal, or make the timeout configurable and generous. Never let a countdown choose the destructive option.")
-}
-
-func checkMachineOutput(s *probe.Set) Finding {
-	help := helpText(s)
-	if help == "" {
-		return skip("M-MACHINE-OUTPUT", Motor, "Machine-readable output", "No help text to search.")
-	}
-	if found := mentions(help, machineFlags); len(found) > 0 {
-		return pass("M-MACHINE-OUTPUT", Motor, "Output can be consumed by other tools",
-			"Help advertises "+strings.Join(found, ", ")+".")
-	}
-	return fail("M-MACHINE-OUTPUT", Motor, "No machine-readable output mode", Minor,
-		"The help advertises no structured or quiet output. Scripting is how many disabled users avoid a difficult interface altogether — wrapping the tool once in something they can drive — and that route is closed without a stable output format.",
-		[]string{"searched help for: --json, --format, --porcelain, --output, --quiet, --plain"},
-		"Add --json, or at minimum a stable line-oriented --quiet mode that omits decoration.")
 }

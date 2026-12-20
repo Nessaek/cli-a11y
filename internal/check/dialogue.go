@@ -33,7 +33,7 @@ func dialogueChecks(s *probe.Set) []Finding {
 	// A dialogue that stopped early has too little to judge, and the turns it
 	// did produce were answers to questions the script may have misread.
 	if !completed(p) {
-		for _, id := range []string{"D-ECHO", "D-KEYSTROKE-REDRAW", "D-CURSOR", "D-DEFAULT", "D-STEP"} {
+		for _, id := range []string{"D-ECHO", "D-KEYSTROKE-REDRAW", "D-CURSOR", "D-DEFAULT"} {
 			out = append(out, skip(id, Dialogue, dialogueTitles[id],
 				"Not checked: the dialogue stopped before the script finished, so there is no complete exchange to judge."))
 		}
@@ -44,7 +44,6 @@ func dialogueChecks(s *probe.Set) []Finding {
 		checkKeystrokeRedraw(p),
 		checkCursorVisible(p),
 		checkPromptDefaults(p),
-		checkStepIndicator(p),
 		checkDialogueOnDumbTerminal(s, p),
 	)
 	return out
@@ -55,7 +54,6 @@ var dialogueTitles = map[string]string{
 	"D-KEYSTROKE-REDRAW": "Prompt redrawn per keystroke",
 	"D-CURSOR":           "Cursor marks where input goes",
 	"D-DEFAULT":          "Prompts state their default",
-	"D-STEP":             "Progress through a multi-step flow",
 	"D-DIALOGUE-DUMB":    "Dialogue on a plain terminal",
 	"D-SCRIPT-COMPLETED": "The script ran to the end",
 	"D-DIALOGUE":         "Interactive dialogue",
@@ -267,31 +265,6 @@ func checkPromptDefaults(p *run.Result) Finding {
 }
 
 var stepMarker = regexp.MustCompile(`(?i)\bstep \d+\b|\b\d+ ?(?:of|/) ?\d+\b|\(\d+/\d+\)`)
-
-func checkStepIndicator(p *run.Result) Finding {
-	prompts := 0
-	for _, i := range typedTurns(p) {
-		if p.Turns[i].Kind != "key" && promptBefore(p, i) != "" {
-			prompts++
-		}
-	}
-	if prompts < 3 {
-		return skip("D-STEP", Dialogue, dialogueTitles["D-STEP"],
-			fmt.Sprintf("Not checked: %d prompts is too short a flow to need progress.", prompts))
-	}
-	text := visibleText(p.Raw)
-	if m := stepMarker.FindString(text); m != "" {
-		return pass("D-STEP", Dialogue, "The flow says how far through it you are",
-			fmt.Sprintf("%d prompts, with progress shown as %q.", prompts, m))
-	}
-	return fail("D-STEP", Dialogue, "A multi-step flow with no sense of progress", Minor,
-		fmt.Sprintf("The dialogue asks %d questions and never says which one you are on or how many are "+
-			"left. Sighted users read that from the scrollback; a screen reader user has only the question "+
-			"being spoken now, and no way to tell a flow that is nearly done from one that has barely "+
-			"started.", prompts),
-		promptList(p, 4),
-		"Number the prompts, as in \"Step 2 of 5\".")
-}
 
 func checkDialogueOnDumbTerminal(s *probe.Set, tty *run.Result) Finding {
 	dumb := s.Get("dialogueDumb")

@@ -13,11 +13,10 @@ Add to `Unreleased` as you go, then rename that heading when you tag.
 **It can audit an interactive flow now.** Everything before this watched a
 program run; with `--script` the tool holds the conversation — waiting for each
 prompt and typing the answer the script gives — and grades the exchange itself.
-Seven new rules cover what only exists between a question and its answer: typed
+Six new rules cover what only exists between a question and its answer: typed
 answers that never appear on screen, a prompt repainted on every keystroke, a
 cursor hidden while input is wanted, prompts that don't say what Return will do,
-a multi-step flow with no sense of progress, and a dialogue that works on a
-capable terminal but breaks on a plain one.
+and a dialogue that works on a capable terminal but breaks on a plain one.
 
 Nothing is typed into a program without a script. Inferring an answer from the
 prompt would mean a wrong guess typed into something running for real, and a
@@ -27,6 +26,14 @@ An `expect` that never matches stops the dialogue and is reported, but is not
 scored against the target: a prompt that never came and a prompt worded
 differently are the same observation from outside, and the script is the likelier
 culprit.
+
+**Five checks are gone.** `C-READABILITY` bundled three arbitrary thresholds,
+and its line-length half duplicated `V-WIDTH` and `V-REFLOW` while measuring it
+worse; sentence statistics are meaningless on flag descriptions anyway.
+`C-VERSION`, `C-HELP-EXAMPLES` and `M-MACHINE-OUTPUT` were real advice about
+CLI design that applies to every user equally, so none of them named an access
+barrier. `D-STEP` fired on essentially every multi-prompt tool, and numbering
+your prompts is not a change maintainers make.
 
 **A dimension where nothing could be judged no longer reports a score.** It said
 "0 of 6 checks failed, score 100/100" when all six were not-checked — the same
