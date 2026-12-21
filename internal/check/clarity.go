@@ -29,9 +29,9 @@ func clarityChecks(s *probe.Set) []Finding {
 }
 
 var (
-	usageRe    = regexp.MustCompile(`(?im)^\s*(usage|synopsis)\b`)
-	optionsRe  = regexp.MustCompile(`(?im)^\s*(options|flags|arguments|commands|subcommands)\b`)
-	dashLineRe = regexp.MustCompile(`(?im)^\s*-{1,2}[a-z]`)
+	usageRe = regexp.MustCompile(`(?im)^\s*(usage|synopsis)\b`)
+	// A synopsis in any language: "prog [options] <path>".
+	placeholderRe = regexp.MustCompile(`\[[^\]]+\]|<[^>]+>`)
 	// "Where to look next" takes many shapes: --help, a usage line, a spelling
 	// suggestion, a documentation URL, or simply naming a help command. Matching
 	// only the first few spellings punishes tools that do the right thing in
@@ -203,24 +203,114 @@ func checkHelpStructure(s *probe.Set) []Finding {
 	if help == "" {
 		return nil
 	}
-	hasUsage := usageRe.MatchString(help)
-	hasOptions := optionsRe.MatchString(help) || dashLineRe.MatchString(help)
-	var out []Finding
+	hasSynopsis := synopsis(help)
+	found := headings(help)
+
 	var missing []string
-	if !hasUsage {
+	if !hasSynopsis {
 		missing = append(missing, "no usage line")
 	}
-	if !hasOptions {
-		missing = append(missing, "no options section")
-	}
-	if len(missing) > 0 {
-		out = append(out, fail("C-HELP-STRUCTURE", Clarity, "Help has no predictable structure", Moderate,
-			fmt.Sprintf("Help text is missing landmarks users navigate by: %s. Reading by speech is linear, so a heading that can be searched for is the only way to skip to the relevant part.", strings.Join(missing, ", ")),
-			nil, "Follow the conventional shape: a usage line, then a description, then options, then examples, each under a heading."))
-	} else {
-		out = append(out, pass("C-HELP-STRUCTURE", Clarity, "Help follows the conventional shape",
-			"Usage line and options section both present."))
+	if len(found) == 0 {
+		missing = append(missing, "no headings to navigate by")
 	}
 
+	if len(missing) == 0 {
+		return []Finding{pass("C-HELP-STRUCTURE", Clarity, "Help can be navigated",
+			fmt.Sprintf("A usage line, and %d %s: %s.", len(found), plural(len(found), "heading", "headings"),
+				strings.Join(trim(found, 3), ", ")))}
+	}
+
+	// Losing one landmark is awkward; losing both leaves nothing to aim at.
+	sev := Minor
+	if len(missing) == 2 {
+		sev = Moderate
+	}
+	var ev []string
+	if len(found) > 0 {
+		ev = append(ev, "headings found: "+strings.Join(trim(found, 3), ", "))
+	}
+	return []Finding{fail("C-HELP-STRUCTURE", Clarity, "Help is hard to navigate", sev,
+		fmt.Sprintf("%s. Reading by speech is linear: without a landmark to search for, reaching the part you want means hearing everything before it.", strings.Join(missing, ", ")),
+		ev,
+		"Give the help a usage line and group the rest under short headings with their contents indented beneath.")}
+}
+
+// synopsis reports whether the help opens with something a reader can
+// recognise as the invocation. The word "usage" is the usual marker, but it is
+// English, so a line near the top carrying bracketed or angled placeholders
+// counts too — that shape is what a synopsis looks like in any language.
+func synopsis(help string) bool {
+	if usageRe.MatchString(help) {
+		return true
+	}
+	lines := strings.Split(help, "\n")
+	for i, l := range lines {
+		if i >= 15 {
+			break
+		}
+		if placeholderRe.MatchString(l) {
+			return true
+		}
+	}
+	return false
+}
+
+// headings finds the lines a reader could search for to skip ahead.
+//
+// Structure, not spelling. A heading sits at the outermost indentation of the
+// help and has more-indented content under it, which is true of "Options:" and
+// equally of git's "start a working area" — and false of a bare wall of flags,
+// which the old spelling-based rule passed because a line beginning with a dash
+// counted as a section in its own right.
+func headings(help string) []string {
+	lines := strings.Split(help, "\n")
+	indents := make([]int, len(lines))
+	outer := -1
+	for i, l := range lines {
+		if strings.TrimSpace(l) == "" {
+			indents[i] = -1
+			continue
+		}
+		indents[i] = len(l) - len(strings.TrimLeft(l, " \t"))
+		if outer < 0 || indents[i] < outer {
+			outer = indents[i]
+		}
+	}
+	if outer < 0 {
+		return nil
+	}
+
+	var out []string
+	for i, l := range lines {
+		if indents[i] != outer {
+			continue
+		}
+		text := strings.TrimSpace(l)
+		// A flag is an entry, not a heading for entries; and a heading is a
+		// label, so a line long enough to be prose is not one.
+		if strings.HasPrefix(text, "-") || len(text) > 60 {
+			continue
+		}
+		if usageRe.MatchString(text) || placeholderRe.MatchString(text) {
+			continue // the synopsis, counted separately
+		}
+		// Content beneath, allowing one blank line between.
+		for j := i + 1; j < len(lines) && j <= i+2; j++ {
+			if indents[j] == -1 {
+				continue
+			}
+			if indents[j] > outer {
+				out = append(out, text)
+			}
+			break
+		}
+	}
 	return out
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }
