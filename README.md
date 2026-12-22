@@ -102,8 +102,9 @@ everything runs on a real pty.
 `TERM=dumb` ignored. Contrast below WCAG AA. Faint text used for content.
 Colour as the only signal. In-place redrawing, as repaints per second. A
 terminal left with the cursor hidden or the alternate screen stuck.
-Box-drawing and braille glyphs with no ASCII fallback. Output forced through a
-pager. Overflow at 40 columns, or terminal width ignored entirely.
+Box-drawing and braille glyphs with no plainer alternative. Dividers drawn with
+`=` or `+`, which a synthesiser reads one word per character. Output forced
+through a pager. Overflow at 40 columns, or terminal width ignored entirely.
 
 **Interaction and input.** Prompting with no documented way to answer up front.
 Prompting when stdin is not a terminal. Arrow-key menus, which announce nothing
@@ -131,14 +132,33 @@ both ship opt-in accessibility modes, built by hand, neither with a checker.
 [ratatui-testlib](https://github.com/raibid-labs/ratatui-testlib) are pty test
 harnesses with better terminal emulation than this and no accessibility rules.
 
+## Checked against a real screen reader
+
+The rules were written by reading escape sequences and reasoning about what a
+screen reader would do. A session driving macOS VoiceOver over its AppleScript
+bridge found three of them wrong:
+[docs/screen-reader-session.md](docs/screen-reader-session.md).
+
+Box-drawing characters are silent, not announced cell by cell. Braille spinner
+frames are silent too. A repainted line is diffed rather than read again, so a
+counter arrives as bare digits with the word they belong to said once. And the
+ASCII fallback the tool used to recommend is the worst option of all: a
+100-column rule of `=` takes 45 seconds to speak, against 0.76s for the
+box-drawing one it was meant to replace.
+
+Those rules now state what was measured, and `V-SPOKEN-RULE` exists because of
+it. The session covers one screen reader on one platform; that limit is stated
+in the write-up rather than smoothed over.
+
 ## Limits
 
 A clean report is not a claim of accessibility. These are the mechanically
 checkable faults, and those are a minority of the ones that matter. It finds
 the floor.
 
-- It infers from escape sequences. It cannot tell you what NVDA, JAWS,
-  VoiceOver or Orca actually say, and they differ.
+- It infers from escape sequences. VoiceOver's behaviour has been measured
+  (above); NVDA, JAWS and Orca have not, and they differ — NVDA most of all,
+  being the most used.
 - Contrast is estimated against a typical dark and a typical light terminal,
   since the real background is unknowable. Failing both is solid; failing one
   is a claim about a theme, and scores lower.

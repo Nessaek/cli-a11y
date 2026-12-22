@@ -38,8 +38,10 @@ func help() {
 
 func statusTable() {
 	// Colour as the only signal: nothing but the colour says which passed.
+	// Silent to a synthesiser; it is the "=" rule below that is read aloud.
 	rule := "  " + strings.Repeat("━", 40)
-	fmt.Println(rule)
+	spokenRule := "  " + strings.Repeat("=", 48)
+	fmt.Println(spokenRule)
 	fmt.Println("  " + green("api-gateway") + "     2 replicas")
 	fmt.Println("  " + red("worker-queue") + "    0 replicas")
 	fmt.Println("  " + green("scheduler") + "       1 replica")

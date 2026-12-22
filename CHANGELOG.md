@@ -27,6 +27,26 @@ scored against the target: a prompt that never came and a prompt worded
 differently are the same observation from outside, and the script is the likelier
 culprit.
 
+**The rules were checked against a real screen reader, and three were wrong.**
+A session driving macOS VoiceOver over its AppleScript bridge, written up in
+`docs/screen-reader-session.md`, found that box-drawing and braille characters
+are silent rather than announced cell by cell; that a repainted line is diffed
+rather than re-read, so a counter arrives as bare digits with its label said
+once; and that the ASCII fallback the tool recommended is the worst option
+available — a 100-column rule of `=` takes 45 seconds to speak against 0.76s
+for the box-drawing one. Those three rules now state what was measured.
+
+**New check `V-SPOKEN-RULE`** for dividers built from `=` or `+`, the only two
+characters in common use for rules that a synthesiser pronounces. Everything
+else tested — `-` `_` `*` `#` `.` `/` `\` `:` `|` `^` `~` and the box-drawing
+set — is silent.
+
+**`C-HELP-STRUCTURE` was inverted.** It took any line beginning with a dash as
+proof of an options section, so a help with no headings at all passed while
+git, whose headings are in its own words, failed. Headings are now found by
+shape: a short line at the outermost indentation with indented content beneath.
+That works in any language. git goes from 88 to 92.
+
 **Five checks are gone.** `C-READABILITY` bundled three arbitrary thresholds,
 and its line-length half duplicated `V-WIDTH` and `V-REFLOW` while measuring it
 worse; sentence statistics are meaningless on flag descriptions anyway.

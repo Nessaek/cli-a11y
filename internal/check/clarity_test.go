@@ -76,3 +76,26 @@ func TestSynopsisIsRecognisedWithoutTheWordUsage(t *testing.T) {
 		})
 	}
 }
+
+// Measured with the macOS system voice at 20 characters: "=" takes 9.19s and
+// "+" 6.63s, while - _ * # . / \ : and the box-drawing characters are all
+// under a second. The rule exists because of that gap, so pin which side of
+// it each character falls on.
+func TestOnlyPronouncedDividersAreFlagged(t *testing.T) {
+	for c, word := range spokenRuleChars {
+		if word == "" {
+			t.Errorf("%q has no spoken form recorded", string(c))
+		}
+		if spokenRuleCost[c] <= 0 {
+			t.Errorf("%q has no measured cost", string(c))
+		}
+	}
+	for _, c := range []byte{'-', '_', '*', '#', '.', '/', '\\', ':', '|', '~'} {
+		if _, bad := spokenRuleChars[c]; bad {
+			t.Errorf("%q is silent under speech and must not be flagged", string(c))
+		}
+	}
+	if spokenRuleMin < 5 {
+		t.Errorf("threshold %d is low enough to catch ordinary text", spokenRuleMin)
+	}
+}

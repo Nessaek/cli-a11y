@@ -25,6 +25,7 @@ func visionChecks(s *probe.Set) []Finding {
 	out = append(out, checkAnimation(s))
 	out = append(out, checkTerminalState(s))
 	out = append(out, checkGlyphs(s))
+	out = append(out, checkSpokenRule(s))
 	out = append(out, checkPager(s))
 	out = append(out, checkReflow(s)...)
 	out = append(out, checkWidth(s)...)
@@ -450,7 +451,7 @@ func checkAnimation(s *probe.Set) Finding {
 	}
 	repaints := worst.CarriageReturns + worst.EraseLine + worst.EraseDisplay
 	return fail("V-ANIMATION", Vision, "Output redrawn in place", sev,
-		fmt.Sprintf("%d in-place repaints in %.1fs (%.1f/s) during %q. A screen reader re-announces a line every time it is rewritten, so a progress spinner becomes a continuous stream of speech that cannot be interrupted or read past.",
+		fmt.Sprintf("%d in-place repaints in %.1fs (%.1f/s) during %q. Measured under VoiceOver, a rewritten line is not read again in full: it announces only the characters that changed, so a counter becomes a stream of bare digits with the word they belong to said once and never repeated. Each one also interrupts whatever was being read.",
 			repaints, worstSecs, worstRate, worstID),
 		[]string{
 			fmt.Sprintf("carriage returns: %d, erase-line: %d, erase-display: %d, cursor moves: %d",
@@ -532,7 +533,7 @@ func checkGlyphs(s *probe.Set) Finding {
 	}
 	if len(counts) == 0 {
 		return pass("V-GLYPHS", Vision, "Decorative glyphs",
-			"Output is ASCII, which every terminal and screen reader handles.")
+			"Output is ASCII, which every terminal renders. Note that ASCII is not automatically kinder to speech: long runs of = or + are read out character by character.")
 	}
 
 	nonASCII := func(id string) int {
@@ -578,9 +579,9 @@ func checkGlyphs(s *probe.Set) Finding {
 		sev = Moderate
 	}
 	return fail("V-GLYPHS", Vision, "Decorative glyphs with no ASCII fallback", sev,
-		fmt.Sprintf("%d non-ASCII glyphs with no plainer alternative under TERM=dumb. Screen readers handle these inconsistently: box-drawing characters are often announced cell by cell, turning a table border into a paragraph of speech, and braille spinner frames are read as literal braille.", total),
+		fmt.Sprintf("%d non-ASCII glyphs with no plainer alternative under TERM=dumb. Measured under macOS speech, these are silent rather than noisy — the cost is that a box-drawn table turns two lines of data into five, three of which announce nothing at all, so arrowing through gives no sign the cursor moved. Other screen readers spell them out instead; neither behaviour is the one the author saw.", total),
 		trim(ev, 5),
-		"Offer an ASCII table or marker style and select it under TERM=dumb, NO_COLOR, or an explicit flag. Never put information only in a glyph.")
+		"Drop the rules and borders rather than translating them: a run of = or + is spoken one word per character, so a 100-column ASCII rule takes 45 seconds to read aloud where the box-drawing one takes under a second. Align with spaces, and never put information only in a glyph.")
 }
 
 func checkPager(s *probe.Set) Finding {
@@ -720,4 +721,91 @@ func trim(s []string, n int) []string {
 		return s[:n]
 	}
 	return s
+}
+
+// spokenRun finds a horizontal rule built from a character a speech
+// synthesiser pronounces as a word.
+//
+// Measured with the macOS system voice, twenty characters takes: = 9.19s,
+// + 6.63s, and every other ASCII punctuation under a second — - _ * # . / \\ :
+// are all silent, as are the box-drawing characters. So this is not about
+// ASCII against Unicode. Only two characters in common use for dividers are
+// read out, and they are read out one word each.
+var spokenRuleChars = map[byte]string{'=': "equals", '+': "plus"}
+
+const spokenRuleMin = 10
+
+// Seconds of speech per character, from the measurements above.
+var spokenRuleCost = map[byte]float64{'=': 0.46, '+': 0.33}
+
+func checkSpokenRule(s *probe.Set) Finding {
+	// Rules are decoration, and decoration is often drawn only on a terminal,
+	// so a piped run alone cannot justify a pass here.
+	if f, skipped := needsTty(s, "V-SPOKEN-RULE", "Dividers read out as words"); skipped {
+		return f
+	}
+	type hit struct {
+		probe string
+		char  byte
+		n     int
+		line  string
+	}
+	var hits []hit
+	for _, p := range s.Results {
+		if !p.OK() {
+			continue
+		}
+		for _, line := range visibleLines(p.Raw) {
+			for c := range spokenRuleChars {
+				n, run := 0, 0
+				for i := 0; i < len(line); i++ {
+					if line[i] == c {
+						run++
+						if run > n {
+							n = run
+						}
+					} else {
+						run = 0
+					}
+				}
+				if n >= spokenRuleMin {
+					hits = append(hits, hit{p.ID, c, n, line})
+				}
+			}
+		}
+	}
+	if len(hits) == 0 {
+		return pass("V-SPOKEN-RULE", Vision, "No dividers that are read out as words",
+			"No run of 10 or more = or + characters.")
+	}
+
+	// s.Results is a map, so fix an order before anything is reported.
+	sort.Slice(hits, func(i, j int) bool {
+		if hits[i].probe != hits[j].probe {
+			return hits[i].probe < hits[j].probe
+		}
+		return hits[i].n > hits[j].n
+	})
+
+	worst := hits[0]
+	for _, h := range hits {
+		if h.n > worst.n {
+			worst = h
+		}
+	}
+	secs := float64(worst.n) * spokenRuleCost[worst.char]
+	sev := Moderate
+	if secs > 10 {
+		sev = Serious
+	}
+	var ev []string
+	for _, h := range hits {
+		ev = append(ev, fmt.Sprintf("%s: %d x %q, about %.0fs of speech — %s",
+			h.probe, h.n, string(h.char), float64(h.n)*spokenRuleCost[h.char], excerpt(h.line, 40)))
+	}
+	return fail("V-SPOKEN-RULE", Vision, "A divider that is read out one word per character", sev,
+		fmt.Sprintf("%d line(s) use a run of %q as a rule. A speech synthesiser pronounces it: the longest here is %d characters, roughly %.0f seconds of the word %q before any content is reached. The line is decoration to a sighted reader and an obstacle to a listening one.",
+			len(hits), string(worst.char), worst.n, secs, spokenRuleChars[worst.char]),
+		trim(ev, 4),
+		"Use - or \u2500 for rules, or drop them and separate with a blank line. Both are silent; = and + are not.")
 }

@@ -194,9 +194,10 @@ func checkKeystrokeRedraw(p *run.Result) Finding {
 			fmt.Sprintf("The busiest answer caused %d repaints.", worst))
 	}
 	return fail("D-KEYSTROKE-REDRAW", Dialogue, "The prompt is redrawn on every keystroke", Moderate,
-		"The prompt line is erased and rewritten for each character typed. A screen reader treats a "+
-			"rewritten line as new text and reads the whole thing again, so typing an eight-character "+
-			"answer means hearing the question eight times, and a braille display refreshes just as often.",
+		"The prompt line is erased and rewritten for each character typed. Measured under VoiceOver, "+
+			"the question is not repeated in full — what arrives is the changed characters alone, "+
+			"stripped of the words that gave them meaning, one burst per keystroke on top of the "+
+			"terminal's own echo. A braille display refreshes just as often.",
 		noisy,
 		"Let the terminal echo the character instead of redrawing the line, or redraw only the part that changed.")
 }

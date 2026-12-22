@@ -68,7 +68,8 @@ func goodAudit(t *testing.T) map[string]Finding {
 // mustFailOnBad lists every rule the bad fixture is built to provoke.
 var mustFailOnBad = []string{
 	"V-PIPE-COLOUR", "V-NO-COLOR", "V-TERM-DUMB", "V-CONTRAST", "V-DIM",
-	"V-COLOUR-ONLY", "V-ANIMATION", "V-TERM-STATE", "V-GLYPHS", "V-WIDTH", "V-REFLOW",
+	"V-COLOUR-ONLY", "V-ANIMATION", "V-TERM-STATE", "V-GLYPHS", "V-SPOKEN-RULE",
+	"V-WIDTH", "V-REFLOW",
 	"M-INTERACTIVE-HANG", "M-PIPE-PROMPT", "M-BATCH-FLAG", "M-ARROW-MENU",
 	"M-TIMED-PROMPT",
 	"C-HELP-EXIT", "C-HELP-STREAM", "C-ERROR-EXIT", "C-ERROR-STREAM",
@@ -81,7 +82,8 @@ var mustFailOnBad = []string{
 // fixture.
 var mustPassOnGood = []string{
 	"V-PIPE-COLOUR", "V-NO-COLOR", "V-TERM-DUMB", "V-DIM", "V-COLOUR-ONLY",
-	"V-ANIMATION", "V-TERM-STATE", "V-GLYPHS", "V-PAGER", "V-WIDTH", "V-REFLOW",
+	"V-ANIMATION", "V-TERM-STATE", "V-GLYPHS", "V-SPOKEN-RULE", "V-PAGER",
+	"V-WIDTH", "V-REFLOW",
 	"M-INTERACTIVE-HANG", "M-PIPE-PROMPT", "M-BATCH-FLAG", "M-ARROW-MENU",
 	"M-TIMED-PROMPT",
 	"C-HELP-EXISTS", "C-HELP-EXIT", "C-HELP-STREAM", "C-ERROR-EXIT",
